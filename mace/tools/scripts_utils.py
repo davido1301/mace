@@ -509,16 +509,37 @@ def get_atomic_energies(E0s, train_collection, z_table) -> dict:
             logging.info(
                 "Computing average Atomic Energies using least squares regression"
             )
+            #print(dir(train_collection[0]))
+
+            
+            #for i, config in enumerate(train_collection):
+            #    print(f"Config {i} total charge:", config.properties["total_charge"])
+            #exit()
             # catch if colections.train not defined above
             try:
                 assert train_collection is not None
                 atomic_energies_dict = data.compute_average_E0s(
                     train_collection, z_table
                 )
+                # print("Here is the atomic energies dict:", atomic_energies_dict)
             except Exception as e:
                 raise RuntimeError(
                     f"Could not compute average E0s if no training xyz given, error {e} occured"
                 ) from e
+            
+        ### NEW CODE: CHARGE STATE FOR E0s
+        #if E0s.lower() == "charge-aware":
+        #    logging.info(
+        #        "Computing charge-aware Atomic Energies via k*IP" 
+        #    )
+        #try: 
+        #    atomic_energies_dict = data.compute_charge_aware_E0s(
+        #        train_collection, z_table
+        #    )
+        #except Exception as e:
+        #    raise RuntimeError(
+        #        f"Could not compute charge-aware E0s, error {e} occured"
+        #    ) from e
         else:
             if E0s.endswith(".json"):
                 logging.info(f"Loading atomic energies from {E0s}")

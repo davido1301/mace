@@ -12,7 +12,25 @@ import torch.distributed as dist
 from mace.tools import TensorDict
 from mace.tools.torch_geometric import Batch
 
+### For Energy shift correction with IP 
+USE_CHARGE_SHIFT = True
+MU_E_DEFAULT = -6.4511728 # eV
 
+def energy_target(ref: Batch, mu_e: Optional[float] = None) -> torch.Tensor:
+    """ Returns energy target used in the loss 
+    if USE_CHARGE_SHIFT is True, applies the energy shift correction with IP
+    and "charge" in data
+    otherwise raw energy returned
+    """
+    E = ref["energy"] 
+
+    if USE_CHARGE_SHIFT and ("total_charge" in ref):
+        q = ref["total_charge"].to(E.dtype).view(-1) # shape (n_graphs,)
+        mu = MU_E_DEFAULT if mu_e is None else mu_e
+        mu_t = torch.as_tensor(mu, dtype=E.dtype, device=E.device)
+        return E - q * mu_t
+    return E
+    
 # ------------------------------------------------------------------------------
 # Helper function for loss reduction that handles DDP correction
 # ------------------------------------------------------------------------------
@@ -46,12 +64,15 @@ def reduce_loss(raw_loss: torch.Tensor, ddp: Optional[bool] = None) -> torch.Ten
 # ------------------------------------------------------------------------------
 # Energy Loss Functions
 # ------------------------------------------------------------------------------
+# Adapted to energy shift 
 
 
 def mean_squared_error_energy(
     ref: Batch, pred: TensorDict, ddp: Optional[bool] = None
 ) -> torch.Tensor:
-    raw_loss = torch.square(ref["energy"] - pred["energy"])
+    E_corrected = energy_target(ref)
+    E_corrected_pred = energy_target(pred) 
+    raw_loss = torch.square(E_corrected - pred["energy"])
     return reduce_loss(raw_loss, ddp)
 
 
@@ -60,10 +81,12 @@ def weighted_mean_squared_error_energy(
 ) -> torch.Tensor:
     # Calculate per-graph number of atoms.
     num_atoms = ref.ptr[1:] - ref.ptr[:-1]  # shape: [n_graphs]
+    E_corrected = energy_target(ref)
+    E_corrected_pred = energy_target(pred)
     raw_loss = (
         ref.weight
         * ref.energy_weight
-        * torch.square((ref["energy"] - pred["energy"]) / num_atoms)
+        * torch.square((E_corrected - pred["energy"]) / num_atoms)
     )
     return reduce_loss(raw_loss, ddp)
 
@@ -72,10 +95,12 @@ def weighted_mean_absolute_error_energy(
     ref: Batch, pred: TensorDict, ddp: Optional[bool] = None
 ) -> torch.Tensor:
     num_atoms = ref.ptr[1:] - ref.ptr[:-1]
+    E_corrected = energy_target(ref)
+    E_corrected_pred = energy_target(pred)    
     raw_loss = (
         ref.weight
         * ref.energy_weight
-        * torch.abs((ref["energy"] - pred["energy"]) / num_atoms)
+        * torch.abs((E_corrected - pred["energy"]) / num_atoms)
     )
     return reduce_loss(raw_loss, ddp)
 
@@ -327,6 +352,7 @@ class WeightedHuberEnergyForcesStressLoss(torch.nn.Module):
         self, energy_weight=1.0, forces_weight=1.0, stress_weight=1.0, huber_delta=0.01
     ) -> None:
         super().__init__()
+
         # We store the huber_delta rather than a loss with fixed reduction.
         self.huber_delta = huber_delta
         self.register_buffer(
@@ -347,8 +373,10 @@ class WeightedHuberEnergyForcesStressLoss(torch.nn.Module):
     ) -> torch.Tensor:
         num_atoms = ref.ptr[1:] - ref.ptr[:-1]
         if ddp:
+            E_corrected = energy_target(ref)
+            E_corrected_pred = energy_target(pred)
             loss_energy = torch.nn.functional.huber_loss(
-                ref["energy"] / num_atoms,
+                E_corrected / num_atoms,
                 pred["energy"] / num_atoms,
                 reduction="none",
                 delta=self.huber_delta,
@@ -363,8 +391,10 @@ class WeightedHuberEnergyForcesStressLoss(torch.nn.Module):
             )
             loss_stress = reduce_loss(loss_stress, ddp)
         else:
+            E_corrected = energy_target(ref)
+            E_corrected_pred = energy_target(pred)
             loss_energy = torch.nn.functional.huber_loss(
-                ref["energy"] / num_atoms,
+                E_corrected / num_atoms,
                 pred["energy"] / num_atoms,
                 reduction="mean",
                 delta=self.huber_delta,
@@ -417,9 +447,11 @@ class UniversalLoss(torch.nn.Module):
             ref.forces_weight, ref.ptr[1:] - ref.ptr[:-1]
         ).unsqueeze(-1)
         if ddp:
+            E_corrected = energy_target(ref)
+            E_corrected_pred = energy_target(pred)
             loss_energy = torch.nn.functional.huber_loss(
-                configs_energy_weight * ref["energy"] / num_atoms,
-                configs_energy_weight * pred["energy"] / num_atoms,
+                configs_energy_weight * E_corrected / num_atoms,
+                configs_energy_weight * pred["energy"]/ num_atoms,
                 reduction="none",
                 delta=self.huber_delta,
             )
@@ -438,8 +470,10 @@ class UniversalLoss(torch.nn.Module):
             )
             loss_stress = reduce_loss(loss_stress, ddp)
         else:
+            E_corrected = energy_target(ref)
+            E_corrected_pred = energy_target(pred)
             loss_energy = torch.nn.functional.huber_loss(
-                configs_energy_weight * ref["energy"] / num_atoms,
+                configs_energy_weight * E_corrected / num_atoms,
                 configs_energy_weight * pred["energy"] / num_atoms,
                 reduction="mean",
                 delta=self.huber_delta,
