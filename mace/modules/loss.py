@@ -373,10 +373,8 @@ class WeightedHuberEnergyForcesStressLoss(torch.nn.Module):
     ) -> torch.Tensor:
         num_atoms = ref.ptr[1:] - ref.ptr[:-1]
         if ddp:
-            E_corrected = energy_target(ref)
-            E_corrected_pred = energy_target(pred)
             loss_energy = torch.nn.functional.huber_loss(
-                E_corrected / num_atoms,
+                ref["energy"] / num_atoms,
                 pred["energy"] / num_atoms,
                 reduction="none",
                 delta=self.huber_delta,
@@ -391,10 +389,8 @@ class WeightedHuberEnergyForcesStressLoss(torch.nn.Module):
             )
             loss_stress = reduce_loss(loss_stress, ddp)
         else:
-            E_corrected = energy_target(ref)
-            E_corrected_pred = energy_target(pred)
             loss_energy = torch.nn.functional.huber_loss(
-                E_corrected / num_atoms,
+                ref["energy"] / num_atoms,
                 pred["energy"] / num_atoms,
                 reduction="mean",
                 delta=self.huber_delta,
@@ -447,11 +443,9 @@ class UniversalLoss(torch.nn.Module):
             ref.forces_weight, ref.ptr[1:] - ref.ptr[:-1]
         ).unsqueeze(-1)
         if ddp:
-            E_corrected = energy_target(ref)
-            E_corrected_pred = energy_target(pred)
             loss_energy = torch.nn.functional.huber_loss(
-                configs_energy_weight * E_corrected / num_atoms,
-                configs_energy_weight * pred["energy"]/ num_atoms,
+                configs_energy_weight * ref["energy"] / num_atoms,
+                configs_energy_weight * pred["energy"] / num_atoms,
                 reduction="none",
                 delta=self.huber_delta,
             )
@@ -470,10 +464,8 @@ class UniversalLoss(torch.nn.Module):
             )
             loss_stress = reduce_loss(loss_stress, ddp)
         else:
-            E_corrected = energy_target(ref)
-            E_corrected_pred = energy_target(pred)
             loss_energy = torch.nn.functional.huber_loss(
-                configs_energy_weight * E_corrected / num_atoms,
+                configs_energy_weight * ref["energy"] / num_atoms,
                 configs_energy_weight * pred["energy"] / num_atoms,
                 reduction="mean",
                 delta=self.huber_delta,
