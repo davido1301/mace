@@ -11,6 +11,8 @@ import numpy as np
 import torch.nn.functional
 from e3nn import nn, o3
 from e3nn.util.jit import compile_mode
+from .embeddings import ChargeFiLM
+
 
 from mace.modules.wrapper_ops import (
     CuEquivarianceConfig,
@@ -453,6 +455,10 @@ class EquivariantProductBasisBlock(torch.nn.Module):
 class InteractionBlock(torch.nn.Module):
     def __init__(
         self,
+        # embeddings_specs: Optional[dict],
+        # FiLM
+        #total_charge: Optional[torch.Tensor],
+        #node_graph: Optional[torch.Tensor],
         node_attrs_irreps: o3.Irreps,
         node_feats_irreps: o3.Irreps,
         edge_attrs_irreps: o3.Irreps,
@@ -473,6 +479,19 @@ class InteractionBlock(torch.nn.Module):
         self.target_irreps = target_irreps
         self.hidden_irreps = hidden_irreps
         self.avg_num_neighbors = avg_num_neighbors
+        
+        # # Guard
+        # if edge_irreps is None:
+        #     print("edge_irreps is None, setting it to node_feats_irreps")
+        #     edge_irreps = node_feats_irreps
+        # self.edge_irreps = edge_irreps 
+
+        #Charge FiLM
+        self.d_filter = 64 # Hardcoded at the moment for testing ! 
+        self.charge_film = ChargeFiLM(self.d_filter)
+        self.use_charge_film = True
+        
+
         if radial_MLP is None:
             radial_MLP = [64, 64, 64]
         if edge_irreps is None:
@@ -490,7 +509,26 @@ class InteractionBlock(torch.nn.Module):
     @abstractmethod
     def _setup(self) -> None:
         raise NotImplementedError
+    
+    # # Charge FiLM application 
+    # def _apply_charge_film(
+    #         self, 
+    #         edge_filter: torch.Tensor,  # [n_edges, edge_irreps.num_irreps]
+    #         edge_index: torch.Tensor,
+    #         node_batch: torch.Tensor,
+    #         total_charge: Optional[torch.Tensor], 
+    # ) -> torch.Tensor:
+    #     if not self.use_charge_film or total_charge is None: 
+    #         return edge_filter
+    #     if self.charge_film is None:
+    #         d_filter = edge_filter.size(-1)
+    #         self.charge_film = ChargeFiLM(d_filter) 
+    #     gamma, beta = self.charge_film(total_charge)
+    #     edge_graph = node_batch[edge_index[0]]  # [n_edges, ]
+    #     return gamma[edge_graph] * edge_filter + beta[edge_graph]
+    
 
+        
     def handle_lammps(
         self,
         node_feats: torch.Tensor,
@@ -695,6 +733,8 @@ class RealAgnosticResidualInteractionBlock(InteractionBlock):
 
     def forward(
         self,
+        #total_charge: Optional[torch.Tensor], # FiLM
+        #node_graph: Optional[torch.Tensor],
         node_attrs: torch.Tensor,
         node_feats: torch.Tensor,
         edge_attrs: torch.Tensor,
@@ -714,6 +754,13 @@ class RealAgnosticResidualInteractionBlock(InteractionBlock):
             lammps_natoms=lammps_natoms,
             first_layer=first_layer,
         )
+        #print("total_charge inside RealAgnosticResidualInteractionBlock forward:", total_charge)
+        #print("graph inside RealAgnosticResidualInteractionBlock forward:", node_graph)
+
+
+        # beta, gamma = self.charge_film(total_charge)
+        # edge_feats = gamma[edge_index[0]] * edge_feats + beta[edge_index[0]]
+
         tp_weights = self.conv_tp_weights(edge_feats)
         if cutoff is not None:
             tp_weights = tp_weights * cutoff

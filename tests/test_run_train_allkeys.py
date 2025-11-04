@@ -37,6 +37,7 @@ _mace_params = {
     "energy_key": "REF_energy",
     "forces_key": "REF_forces",
     "stress_key": "REF_stress",
+    "charge_key": "charge",
     "interaction_first": "RealAgnosticResidualInteractionBlock",
     "batch_size": 1,
     "valid_batch_size": 1,

@@ -67,3 +67,24 @@ class GenericJointEmbedding(nn.Module):
             embs.append(emb)
         x = torch.cat(embs, dim=-1)
         return self.project(x)
+
+
+class ChargeFiLM(nn.Module):
+    """
+    Feature-wise Linear Modulation (FiLM) to condition on total system charge.
+    Firstly, implemented for edge features only. 
+    """
+    def __init__(self, d_filter: int): 
+        super().__init__()
+        self.mlp = nn.Sequential(
+            nn.Linear(1, 32), nn.SiLU(),
+            nn.Linear(32, 2*d_filter) # --> [gamma, beta]
+        )
+    
+    def forward(self, total_charge: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        # total charge: [B] or [B, 1] 
+        q = total_charge.unsqueeze(-1) if total_charge.ndim == 1 else total_charge # [B, 1]
+        gb = self.mlp(q)
+        gamma, beta = gb.chunk(2, dim=-1)  # each [B, d_filter]
+        return gamma, beta
+    

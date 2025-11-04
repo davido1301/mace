@@ -5,13 +5,14 @@
 ###########################################################################################
 
 from typing import Any, Callable, Dict, List, Optional, Type, Union
+import logging
 
 import numpy as np
 import torch
 from e3nn import o3
 from e3nn.util.jit import compile_mode
 
-from mace.modules.embeddings import GenericJointEmbedding
+from mace.modules.embeddings import GenericJointEmbedding # No idea! 
 from mace.modules.radial import ZBLBasis
 from mace.tools.scatter import scatter_mean, scatter_sum
 from mace.tools.torch_tools import get_change_of_basis, spherical_to_cartesian
@@ -118,6 +119,7 @@ class MACE(torch.nn.Module):
                 embedding_specs=embedding_specs,
                 out_dim=embedding_size,
             )
+                
             if use_embedding_readout:
                 self.embedding_readout = LinearReadoutBlock(
                     node_feats_irreps,
@@ -165,6 +167,7 @@ class MACE(torch.nn.Module):
         self.atomic_energies_fn = AtomicEnergiesBlock(atomic_energies)
 
         inter = interaction_cls_first(
+            #embedding_specs=embedding_specs, # New for FiLM 
             node_attrs_irreps=node_attr_irreps,
             node_feats_irreps=node_feats_irreps,
             edge_attrs_irreps=sh_irreps,
@@ -177,7 +180,6 @@ class MACE(torch.nn.Module):
             oeq_config=oeq_config,
         )
         self.interactions = torch.nn.ModuleList([inter])
-
         # Use the appropriate self connection at the first layer for proper E0
         use_sc_first = False
         if "Residual" in str(interaction_cls_first):
@@ -284,6 +286,9 @@ class MACE(torch.nn.Module):
             compute_displacement=compute_displacement,
             lammps_mliap=lammps_mliap,
         )
+        # logging.info("test") 
+        # print("FORWARD", flush=True)
+        # print("FORWAAAAAAAAAARDINNNNNNNNNNNNNNNG")
         is_lammps = ctx.is_lammps
         num_atoms_arange = ctx.num_atoms_arange.to(torch.int64)
         num_graphs = ctx.num_graphs
@@ -296,7 +301,13 @@ class MACE(torch.nn.Module):
         interaction_kwargs = ctx.interaction_kwargs
         lammps_natoms = interaction_kwargs.lammps_natoms
         lammps_class = interaction_kwargs.lammps_class
-
+        # FiLM 
+        node_graph = data["batch"]
+        total_charge = data["total_charge"]
+        print("node_graph inside forward:", node_graph)
+        print("total_charge inside forward:", total_charge)
+        assert node_graph.shape[0] == positions.shape[0], "batch size must equal n nodes"
+        assert total_charge.shape[0] == num_graphs, " total charge must equal num_graphs"
         # Atomic energies
         node_e0 = self.atomic_energies_fn(data["node_attrs"])[
             num_atoms_arange, node_heads
@@ -366,6 +377,8 @@ class MACE(torch.nn.Module):
                 first_layer=(i == 0),
                 lammps_class=lammps_class,
                 lammps_natoms=lammps_natoms,
+                total_charge=total_charge,  # added for FiLM
+                node_graph=node_graph,
             )
             if is_lammps and i == 0:
                 node_attrs_slice = node_attrs_slice[: lammps_natoms[0]]
@@ -435,12 +448,18 @@ class ScaleShiftMACE(MACE):
         self,
         atomic_inter_scale: float,
         atomic_inter_shift: float,
+        q_embed_dim: int = 16, # Q Embedding into Q radial 
         **kwargs,
     ):
         super().__init__(**kwargs)
         self.scale_shift = ScaleShiftBlock(
             scale=atomic_inter_scale, shift=atomic_inter_shift
         )
+        self.q_embed = torch.nn.Sequential(
+            torch.nn.Linear(1,32), torch.nn.SiLU(),
+            torch.nn.Linear(32, q_embed_dim)
+        )
+        self.q2edge = torch.nn.Linear(self.radial_embedding.out_dim + q_embed_dim, self.radial_embedding.out_dim, bias=True) # Layer to inject Q into edge feats 
 
     def forward(
         self,
@@ -493,6 +512,20 @@ class ScaleShiftMACE(MACE):
         edge_feats, cutoff = self.radial_embedding(
             lengths, data["node_attrs"], data["edge_index"], self.atomic_numbers
         )
+
+        # Q inject into edge_feats
+        Q = data["total_charge"]
+        # print("Q inside ScaleShiftMACE forward:", Q)
+        Q = Q.view(-1,1).to(edge_feats.dtype)
+        q_graph = self.q_embed(Q)  # [n_graphs, q_embed_dim]
+
+
+        node_batch = data["batch"]
+        src_nodes = data["edge_index"][0]
+        edge_graph = node_batch[src_nodes]
+        q_edge = q_graph[edge_graph]  # [n_edges, q_embed_dim]
+
+        edge_feats = edge_feats + self.q2edge(torch.cat([edge_feats, q_edge], dim=-1)) # New edge feats with Q info / E, Edge_Dim 
 
         if hasattr(self, "pair_repulsion"):
             pair_node_energy = self.pair_repulsion_fn(

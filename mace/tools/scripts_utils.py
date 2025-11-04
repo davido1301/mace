@@ -423,6 +423,9 @@ def remove_pt_head(
 
 def extract_model(model: torch.nn.Module, map_location: str = "cpu") -> torch.nn.Module:
     model_copy = model.__class__(**extract_config_mace_model(model))
+    print("test to print total charge lol")
+    print(model_copy.total_charge)
+
     model_copy.load_state_dict(model.state_dict())
     return model_copy.to(map_location)
 
