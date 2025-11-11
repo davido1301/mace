@@ -43,15 +43,35 @@ def reduce_loss(raw_loss: torch.Tensor, ddp: Optional[bool] = None) -> torch.Ten
     return raw_loss.mean()
 
 
+MU_E_DEFAULT = -6.4511728 # eV
+USE_CHARGE_SHIFT = True
+
+def energy_target(ref: Batch, mu_e: Optional[float] = None) -> torch.Tensor:
+    """ Returns energy target used in the loss 
+    if USE_CHARGE_SHIFT is True, applies the energy shift correction with IP
+    and "charge" in data
+    otherwise raw energy returned
+    """
+    E = ref["energy"] 
+
+    if USE_CHARGE_SHIFT and ("total_charge" in ref):
+        q = ref["total_charge"].to(E.dtype).view(-1) # shape (n_graphs,)
+        mu = MU_E_DEFAULT if mu_e is None else mu_e
+        mu_t = torch.as_tensor(mu, dtype=E.dtype, device=E.device)
+        return E - q * mu_t
+    return E
 # ------------------------------------------------------------------------------
 # Energy Loss Functions
 # ------------------------------------------------------------------------------
+
+# Correction applied 
 
 
 def mean_squared_error_energy(
     ref: Batch, pred: TensorDict, ddp: Optional[bool] = None
 ) -> torch.Tensor:
-    raw_loss = torch.square(ref["energy"] - pred["energy"])
+    E_corrected = energy_target(ref)
+    raw_loss = torch.square(E_corrected - pred["energy"])
     return reduce_loss(raw_loss, ddp)
 
 
@@ -59,11 +79,12 @@ def weighted_mean_squared_error_energy(
     ref: Batch, pred: TensorDict, ddp: Optional[bool] = None
 ) -> torch.Tensor:
     # Calculate per-graph number of atoms.
+    E_corrected = energy_target(ref)
     num_atoms = ref.ptr[1:] - ref.ptr[:-1]  # shape: [n_graphs]
     raw_loss = (
         ref.weight
         * ref.energy_weight
-        * torch.square((ref["energy"] - pred["energy"]) / num_atoms)
+        * torch.square((E_corrected - pred["energy"]) / num_atoms)
     )
     return reduce_loss(raw_loss, ddp)
 
@@ -71,11 +92,12 @@ def weighted_mean_squared_error_energy(
 def weighted_mean_absolute_error_energy(
     ref: Batch, pred: TensorDict, ddp: Optional[bool] = None
 ) -> torch.Tensor:
+    E_corrected = energy_target(ref)
     num_atoms = ref.ptr[1:] - ref.ptr[:-1]
     raw_loss = (
         ref.weight
         * ref.energy_weight
-        * torch.abs((ref["energy"] - pred["energy"]) / num_atoms)
+        * torch.abs((E_corrected - pred["energy"]) / num_atoms)
     )
     return reduce_loss(raw_loss, ddp)
 

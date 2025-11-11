@@ -446,8 +446,8 @@ class MACE(torch.nn.Module):
 class ScaleShiftMACE(MACE):
     def __init__(
         self,
-        atomic_inter_scale: float,
-        atomic_inter_shift: float,
+        atomic_inter_scale: float, # = 1.0, # set manually for testing purposes 
+        atomic_inter_shift: float, # = 0.0,
         q_embed_dim: int = 16, # Q Embedding into Q radial 
         **kwargs,
     ):
@@ -460,6 +460,10 @@ class ScaleShiftMACE(MACE):
             torch.nn.Linear(32, q_embed_dim)
         )
         self.q2edge = torch.nn.Linear(self.radial_embedding.out_dim + q_embed_dim, self.radial_embedding.out_dim, bias=True) # Layer to inject Q into edge feats 
+          # init zero so model can start slowly. 
+        torch.nn.init.zeros_(self.q2edge.weight)
+        torch.nn.init.zeros_(self.q2edge.bias)
+
 
     def forward(
         self,
@@ -525,7 +529,7 @@ class ScaleShiftMACE(MACE):
         edge_graph = node_batch[src_nodes]
         q_edge = q_graph[edge_graph]  # [n_edges, q_embed_dim]
 
-        edge_feats = edge_feats + self.q2edge(torch.cat([edge_feats, q_edge], dim=-1)) # New edge feats with Q info / E, Edge_Dim 
+        edge_feats = edge_feats + 0.25 * self.q2edge(torch.cat([edge_feats, q_edge], dim=-1)) # New edge feats with Q info / E, Edge_Dim
 
         if hasattr(self, "pair_repulsion"):
             pair_node_energy = self.pair_repulsion_fn(
