@@ -47,7 +47,7 @@ def reduce_loss(raw_loss: torch.Tensor, ddp: Optional[bool] = None) -> torch.Ten
 # Energy Loss Functions
 # ------------------------------------------------------------------------------
 MU_E_DEFAULT = -6.4511728 # eV
-USE_CHARGE_SHIFT = False # Testing FiLM without charge shift 
+USE_CHARGE_SHIFT = True 
 
 def energy_target(ref: Batch, mu_e: Optional[float] = None) -> torch.Tensor:
     """ Returns energy target used in the loss 
