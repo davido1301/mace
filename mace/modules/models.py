@@ -11,7 +11,7 @@ import torch
 from e3nn import o3
 from e3nn.util.jit import compile_mode
 
-from mace.modules.embeddings import GenericJointEmbedding
+from mace.modules.embeddings import GenericJointEmbedding, EdgeFiLM
 from mace.modules.radial import ZBLBasis
 from mace.tools.scatter import scatter_mean, scatter_sum
 from mace.tools.torch_tools import get_change_of_basis, spherical_to_cartesian
@@ -441,6 +441,11 @@ class ScaleShiftMACE(MACE):
         self.scale_shift = ScaleShiftBlock(
             scale=atomic_inter_scale, shift=atomic_inter_shift
         )
+        self.q_film = EdgeFiLM(
+            ctx_dim=1,
+            edge_dim=self.radial_embedding.out_dim,
+            hidden_dim=2 * self.radial_embedding.out_dim,
+        )
 
     def forward(
         self,
@@ -493,6 +498,16 @@ class ScaleShiftMACE(MACE):
         edge_feats, cutoff = self.radial_embedding(
             lengths, data["node_attrs"], data["edge_index"], self.atomic_numbers
         )
+        # modulating via FiLM 
+        Q = data["total_charge"]
+        Q = Q.view(-1,1).to(edge_feats.dtype) 
+        node_batch = data["batch"]
+        sender_nodes = data["edge_index"][0]
+
+        edge_feats = self.q_film(edge_vecs=edge_feats,
+                                 ctx=Q,
+                                 edge_batch=node_batch[sender_nodes])
+        
 
         if hasattr(self, "pair_repulsion"):
             pair_node_energy = self.pair_repulsion_fn(

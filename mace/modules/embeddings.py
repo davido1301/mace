@@ -67,3 +67,35 @@ class GenericJointEmbedding(nn.Module):
             embs.append(emb)
         x = torch.cat(embs, dim=-1)
         return self.project(x)
+
+
+class EdgeFiLM(nn.Module):
+    def __init__(self, ctx_dim: int, edge_dim: int, hidden_dim: int = None):
+        super().__init__()
+        if hidden_dim is None:
+            hidden_dim = 2 * edge_dim # default
+
+        self.mlp = nn.Sequential(
+            nn.Linear(ctx_dim, hidden_dim),
+            nn.SiLU(),
+            nn.Linear(hidden_dim, 2 * edge_dim),
+        )
+
+        self.mlp[-1].weight.data.zero_()
+        self.mlp[-1].bias.data[:edge_dim] = 1.0   # gamma ≈ 1
+        self.mlp[-1].bias.data[edge_dim:] = 0.0   # beta ≈ 0
+
+    def forward(self, edge_vecs: torch.Tensor, 
+                ctx: torch.Tensor, 
+                edge_batch: torch.Tensor) -> torch.Tensor: 
+        """
+        edge_vecs:  [n_edges, edge_dim]
+        ctx:        [n_graphs, ctx_dim]   e.g. total_charge, num_atoms, etc.
+        edge_batch: [n_edges] with graph index for each edge
+        """
+        gamma_beta = self.mlp(ctx) 
+        gamma, beta = torch.chunk(gamma_beta, 2, dim=-1)
+        gamma_edges = gamma[edge_batch]
+        beta_edges = beta[edge_batch]
+
+        return gamma_edges * edge_vecs + beta_edges 
