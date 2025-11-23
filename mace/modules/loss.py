@@ -55,11 +55,13 @@ def energy_target(ref: Batch, mu_e: Optional[float] = None) -> torch.Tensor:
     and "charge" in data
     otherwise raw energy returned
     """
+
     E = ref["energy"] 
 
-    if USE_CHARGE_SHIFT and ("charge" in ref):
-        q = ref["charge"].to(E.dtype).view(-1) # shape (n_graphs,)
+    if USE_CHARGE_SHIFT and ("total_charge" in ref):
+        q = ref["total_charge"].to(E.dtype).view(-1) # shape (n_graphs,)
         mu = MU_E_DEFAULT if mu_e is None else mu_e
+        #print("Correction applied!!!!")
         mu_t = torch.as_tensor(mu, dtype=E.dtype, device=E.device)
         return E - q * mu_t
     return E
