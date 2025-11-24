@@ -447,9 +447,9 @@ class ScaleShiftMACE(MACE):
             edge_dim=self.radial_embedding.out_dim,
             hidden_dim=2 * self.radial_embedding.out_dim,
         )
-        self.q_node_compress = None # lazy init in forward
-
-
+        self.q_node_compress = nn.Linear(self.node_embedding.irreps_out.dim + 1,
+                                        self.node_embedding.irreps_out.dim)
+        
     def forward(
         self,
         data: Dict[str, torch.Tensor],
@@ -516,12 +516,6 @@ class ScaleShiftMACE(MACE):
         # node_batch = data["batch"]
         Q_exp = Q[node_batch]
         node_feats = torch.cat([node_feats, Q_exp], dim=-1)
-
-        # lazy init compress
-        if self.q_node_compress is None: 
-            in_dim = node_feats.size(-1) # F + 1 
-            out_dim = in_dim - 1 # F 
-            self.q_node_compress = nn.Linear(in_dim, out_dim).to(node_feats.device)
         node_feats = self.q_node_compress(node_feats) # should be [N, F]
         
 
