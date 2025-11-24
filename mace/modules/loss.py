@@ -47,7 +47,7 @@ def reduce_loss(raw_loss: torch.Tensor, ddp: Optional[bool] = None) -> torch.Ten
 # Energy Loss Functions
 # ------------------------------------------------------------------------------
 MU_E_DEFAULT = -6.4511728 # eV
-USE_CHARGE_SHIFT = True 
+USE_CHARGE_SHIFT = True
 
 def energy_target(ref: Batch, mu_e: Optional[float] = None) -> torch.Tensor:
     """ Returns energy target used in the loss 
@@ -61,7 +61,6 @@ def energy_target(ref: Batch, mu_e: Optional[float] = None) -> torch.Tensor:
     if USE_CHARGE_SHIFT and ("total_charge" in ref):
         q = ref["total_charge"].to(E.dtype).view(-1) # shape (n_graphs,)
         mu = MU_E_DEFAULT if mu_e is None else mu_e
-        #print("Correction applied!!!!")
         mu_t = torch.as_tensor(mu, dtype=E.dtype, device=E.device)
         return E - q * mu_t
     return E
@@ -70,6 +69,8 @@ def mean_squared_error_energy(
     ref: Batch, pred: TensorDict, ddp: Optional[bool] = None
 ) -> torch.Tensor:
     E_corrected = energy_target(ref)
+    print(ref["energy"], "energy ref")
+    print(E_corrected, "E_corrected")
     raw_loss = torch.square(E_corrected - pred["energy"])
     return reduce_loss(raw_loss, ddp)
 
@@ -79,6 +80,7 @@ def weighted_mean_squared_error_energy(
 ) -> torch.Tensor:
     # Calculate per-graph number of atoms.
     E_corrected = energy_target(ref)
+
     num_atoms = ref.ptr[1:] - ref.ptr[:-1]  # shape: [n_graphs]
     raw_loss = (
         ref.weight
