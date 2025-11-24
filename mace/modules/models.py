@@ -508,6 +508,13 @@ class ScaleShiftMACE(MACE):
                                  ctx=Q,
                                  edge_batch=node_batch[sender_nodes])
         
+        # Concat Q onto node_feats
+        Q = data["total_charge"].view(-1,1)
+        # node_batch = data["batch"]
+        Q_exp = Q[node_batch]
+        node_feats = torch.cat([node_feats, Q_exp], dim=-1)
+
+
 
         if hasattr(self, "pair_repulsion"):
             pair_node_energy = self.pair_repulsion_fn(
