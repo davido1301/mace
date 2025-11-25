@@ -104,6 +104,8 @@ class EdgeFiLM(nn.Module):
 class NodeFiLM(nn.Module):
     def __init__(self, ctx_dim: int, node_dim: int, hidden_dim: int = None):
         super().__init__()
+        self.node_dim = node_dim
+
         if hidden_dim is None:
             hidden_dim = 2 * node_dim # default
 
@@ -113,21 +115,31 @@ class NodeFiLM(nn.Module):
             nn.Linear(hidden_dim, 2 * node_dim),
         )
 
-        self.mlp[-1].weight.data.zero_()
-        self.mlp[-1].bias.data[:node_dim] = 1.0   # gamma ≈ 1
-        self.mlp[-1].bias.data[node_dim:] = 0.0   # beta ≈ 0
+        with torch.no_grad():
+            self.mlp[-1].weight.data.zero_()
+            self.mlp[-1].bias.data[:hidden_dim] = 1.0   # gamma ≈ 1
+            self.mlp[-1].bias.data[hidden_dim:] = 0.0   # beta ≈ 0
 
-    def forward(self, node_vecs: torch.Tensor, 
-                ctx: torch.Tensor, 
-                node_batch: torch.Tensor) -> torch.Tensor: 
+    def forward(self, node_vecs, ctx, node_batch):
         """
-        node_vecs:  [n_nodes, node_dim]
-        ctx:        [n_graphs, ctx_dim]   e.g. total_charge, num_atoms, etc.
-        node_batch: [n_nodes] with graph index for each node
+        node_vecs:  [n_nodes, C, D]
+        ctx:        [n_graphs, ctx_dim]
+        node_batch: [n_nodes]
         """
-        gamma_beta = self.mlp(ctx) 
-        gamma, beta = torch.chunk(gamma_beta, 2, dim=-1)
-        gamma_nodes = gamma[node_batch]
-        beta_nodes = beta[node_batch]
+        n_nodes, C, D = node_vecs.shape
 
-        return gamma_nodes * node_vecs + beta_nodes 
+        # 1. Graph-level ctx -> FiLM params per graph
+        gamma_beta = self.mlp(ctx)          # [n_graphs, 2*D]
+
+        # 2. Expand to nodes via node_batch
+        gamma_beta = gamma_beta[node_batch] # [n_nodes, 2*D]
+
+        # 3. Split into gamma, beta
+        gamma, beta = torch.chunk(gamma_beta, 2, dim=-1)  # both [n_nodes, D]
+
+        # 4. Reshape for broadcasting along channel dimension C
+        gamma = gamma.view(n_nodes, 1, D)   # [n_nodes, 1, D]
+        beta  = beta.view(n_nodes, 1, D)    # [n_nodes, 1, D]
+
+        # 5. Broadcast to [n_nodes, C, D]
+        return gamma * node_vecs + beta

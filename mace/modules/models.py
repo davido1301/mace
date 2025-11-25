@@ -113,7 +113,7 @@ class MACE(torch.nn.Module):
 
         # Saving for node film 
         self.node_feats_irreps = node_feats_irreps
-        self.node_feats_dim = node_feats_irreps.dim
+        self.node_feats_dim = node_feats_irreps[1].mul
 
 
         embedding_size = node_feats_irreps.count(o3.Irrep(0, 1))
@@ -456,8 +456,8 @@ class ScaleShiftMACE(MACE):
         )
         self.q_film_node = NodeFiLM(
             ctx_dim=1,
-            node_dim=self.node_feats_dim,
-            hidden_dim=2 * self.node_feats_dim,
+            node_dim=self.radial_embedding.out_dim,
+            hidden_dim=2 * self.radial_embedding.out_dim,
         )
 
     def forward(
@@ -582,6 +582,7 @@ class ScaleShiftMACE(MACE):
                 lammps_class=lammps_class,
                 lammps_natoms=lammps_natoms,
             )
+            print("node_feats dim:", node_feats.shape)
 
             node_feats = self.q_film_node(
                 node_vecs=node_feats,
