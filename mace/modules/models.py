@@ -111,6 +111,9 @@ class MACE(torch.nn.Module):
             irreps_out=node_feats_irreps,
             cueq_config=cueq_config,
         )
+        self.node_feats_irreps = node_feats_irreps
+        self.node_feats_dim = node_feats_irreps.dim
+
         embedding_size = node_feats_irreps.count(o3.Irrep(0, 1))
         if embedding_specs is not None:
             self.embedding_specs = embedding_specs
@@ -447,8 +450,8 @@ class ScaleShiftMACE(MACE):
             edge_dim=self.radial_embedding.out_dim,
             hidden_dim=2 * self.radial_embedding.out_dim,
         )
-        self.q_node_compress = nn.Linear(self.node_embedding.irreps_out.dim + 1,
-                                        self.node_embedding.irreps_out.dim)
+        self.q_node_compress = nn.Linear(self.node_feats_dim + 1,
+                                        self.node_feats_dim)
         
     def forward(
         self,
