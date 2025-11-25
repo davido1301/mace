@@ -523,9 +523,6 @@ class ScaleShiftMACE(MACE):
         
         Q = data["total_charge"]
         Q = Q.view(-1,1).to(node_feats.dtype)
-        node_feats = self.q_film_node(node_vecs=node_feats,
-                                     ctx=Q,
-                                     node_batch=node_batch)
         
         # print(type(node_feats))
         # print(getattr(node_feats, "shape", None)) # [Batch, Features]
@@ -585,6 +582,14 @@ class ScaleShiftMACE(MACE):
                 lammps_class=lammps_class,
                 lammps_natoms=lammps_natoms,
             )
+
+            node_feats = self.q_film_node(
+                node_vecs=node_feats,
+                ctx=Q,
+                node_batch=node_batch
+            )
+
+            # LAMMPS wont work 
             if is_lammps and i == 0:
                 node_attrs_slice = node_attrs_slice[: lammps_natoms[0]]
             node_feats = product(
