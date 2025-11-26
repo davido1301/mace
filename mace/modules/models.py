@@ -450,8 +450,8 @@ class ScaleShiftMACE(MACE):
             edge_dim=self.radial_embedding.out_dim,
             hidden_dim=2 * self.radial_embedding.out_dim,
         )
-        self.q_node_compress = nn.Linear(self.node_feats_dim + 1,
-                                        self.node_feats_dim)
+        self.q_node_compress = nn.Linear(64 + 1,
+                                        64) # Find a smarter way to do this
         
     def forward(
         self,
@@ -518,8 +518,8 @@ class ScaleShiftMACE(MACE):
         Q = data["total_charge"].view(-1,1)
         # node_batch = data["batch"]
         Q_exp = Q[node_batch]
-        node_feats = torch.cat([node_feats, Q_exp], dim=-1)
-        node_feats = self.q_node_compress(node_feats) # should be [N, F]
+        #node_feats = torch.cat([node_feats, Q_exp], dim=-1)
+        #node_feats = self.q_node_compress(node_feats) # should be [N, F]
         
 
 
@@ -575,6 +575,37 @@ class ScaleShiftMACE(MACE):
                 lammps_class=lammps_class,
                 lammps_natoms=lammps_natoms,
             )
+            # Q_exp_expanded = Q_exp.expand(-1, node_feats.size(1))
+            Q_exp_expanded = Q_exp.view(-1, 1, 1)
+            #print("Shape Q exp before expand after view", Q_exp_expanded.shape)
+        
+            Q_exp_expanded = Q_exp_expanded.expand(-1, 1, node_feats.size(-1))
+            
+            # print("Shape after view", Q_exp_expanded.shape)
+
+            #print("Shape Q exp expanded", Q_exp_expanded.shape)
+
+            node_feats = torch.cat([node_feats, Q_exp_expanded], dim=1)
+            #print("Node feats shape after concat", node_feats.shape)
+
+            # Reshaping till I can flatten the Feature Channel properly
+            N, C_plus_1, D = node_feats.shape
+            C = C_plus_1 - 1
+
+            # Permutation to (N, D, C+1)
+            node_feats_flat = node_feats.permute(0, 2, 1).contiguous().view(-1, C_plus_1)
+            #print("Node feats after flattening", node_feats_flat.shape)
+
+            # Decompress
+            
+            node_feats_flat = self.q_node_compress(node_feats_flat) # 65 -> 64
+            #print("Node_feats_flat Shape after compress", node_feats_flat.shape)
+            # Back to normal
+            node_feats = node_feats_flat.view(N, D, C).permute(0, 2, 1).contiguous()
+            # node_feats = node_feats * 0.00 # TEST
+
+            #print("Node feats shape after decompressing", node_feats.shape)
+            # node_feats = self.q_node_compress(node_feats) # should be [N, F]
             if is_lammps and i == 0:
                 node_attrs_slice = node_attrs_slice[: lammps_natoms[0]]
             node_feats = product(
