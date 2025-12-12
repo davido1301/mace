@@ -226,6 +226,7 @@ def load_from_xyz(
     energy_key = key_specification.info_keys["energy"]
     forces_key = key_specification.arrays_keys["forces"]
     stress_key = key_specification.info_keys["stress"]
+    motive_key = key_specification.info_keys["motive"]
     head_key = key_specification.info_keys["head"]
     original_energy_key = energy_key
     original_forces_key = forces_key
@@ -243,6 +244,23 @@ def load_from_xyz(
             except Exception as e:  # pylint: disable=W0703
                 logging.error(f"Failed to extract energy: {e}")
                 atoms.info["REF_energy"] = None
+    
+    
+    
+    ### Block for adding the motive ### 
+    if motive_key == "motive":
+        logging.warning(
+            "Motive key provided"
+        )
+        key_specification.info_keys["motive"] = "motive"
+        for atoms in atoms_list:
+            try:
+                atoms.info["motive"] = atoms.info.get("motive")
+                print("atoms.info['motive']:", atoms.info["motive"])
+            except Exception as e:
+                logging.error(f"Failed to extract motive: {e}")
+                atoms.info["motive"] = None
+
     if forces_key == "forces":
         logging.warning(
             "Since ASE version 3.23.0b1, using forces_key 'forces' is no longer safe when communicating between MACE and ASE. We recommend using a different key, rewriting 'forces' to 'REF_forces'. You need to use --forces_key='REF_forces' to specify the chosen key name."

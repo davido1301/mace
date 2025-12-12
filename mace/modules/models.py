@@ -482,6 +482,14 @@ class ScaleShiftMACE(MACE):
         lammps_natoms = interaction_kwargs.lammps_natoms
         lammps_class = interaction_kwargs.lammps_class
 
+
+        # Prints for testing
+        print("Data Keys!", data.keys())
+        print("Data Shapes:", {k: v.shape for k, v in data.items()})
+        print("Does head store what", data["head"]) 
+
+        exit()
+
         # Atomic energies
         node_e0 = self.atomic_energies_fn(data["node_attrs"])[
             num_atoms_arange, node_heads
