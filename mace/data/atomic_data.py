@@ -79,8 +79,8 @@ class AtomicData(torch_geometric.data.Data):
         total_spin: Optional[torch.Tensor] = None,  # [,]
         pbc: Optional[torch.Tensor] = None, # [, 3]
         ### New property: Motive
-        motive: Optional[torch.Tensor] = None,  # [,]
-        motive_weight: Optional[torch.Tensor] = None,  # [,]
+        # motive: Optional[torch.Tensor] = None,  # [,]
+       #  motive_weight: Optional[torch.Tensor] = None,  # [,]
     ):
         # Check shapes
         num_nodes = node_attrs.shape[0]
@@ -111,8 +111,8 @@ class AtomicData(torch_geometric.data.Data):
         assert polarizability is None or polarizability.shape == (1, 3, 3)
         assert pbc is None or (pbc.shape[-1] == 3 and pbc.dtype == torch.bool)
         # Assert for motive 
-        assert motive is None or len(motive.shape) == 0
-        assert motive_weight is None or len(motive_weight.shape) == 0
+        # assert motive is None or len(motive.shape) == 0
+        # assert motive_weight is None or len(motive_weight.shape) == 0
         # Aggregate data
         data = {
             "num_nodes": num_nodes,
@@ -143,8 +143,8 @@ class AtomicData(torch_geometric.data.Data):
             "total_spin": total_spin,
             "pbc": pbc,
             # New property: Motive
-            "motive": motive,
-            "motive_weight": motive_weight,
+            # "motive": motive,
+            # "motive_weight": motive_weight,
         }
         super().__init__(**data)
 
@@ -207,21 +207,28 @@ class AtomicData(torch_geometric.data.Data):
             else torch.tensor(1.0, dtype=torch.get_default_dtype())
         )
         ### New property: Motive
-        motive_weight = (
-            torch.tensor(
-                config.property_weights.get("motive"), dtype=torch.get_default_dtype()
-            )
-            if config.property_weights.get("motive") is not None
-            else torch.tensor(1.0, dtype=torch.get_default_dtype()) #### init 1.0 for motive weight // Check later 
-        )
+        # Indexing to values 
+        # VOCAB = {"lin": 1, "quad": 2}
+        # motive_raw = config.properties.get("motive")
+        # motive_code = VOCAB.get(motive_raw, -1) 
+        # motive = (
+        #     torch.tensor(
+        #         motive_code, dtype=torch.get_default_dtype()
+        #     )
+        #     if motive_code is not None
+        #     else torch.tensor(0.0, dtype=torch.get_default_dtype())
+        # )
+        # print("here is the motive", motive)
 
-        motive = (
-            torch.tensor(
-                config.properties.get("motive"), dtype=torch.get_default_dtype()
-            )
-            if config.properties.get("motive") is not None
-            else torch.tensor(0.0, dtype=torch.get_default_dtype())
-        )
+        # motive_weight = (
+        #     torch.tensor(
+        #         config.property_weights.get("motive"), dtype=torch.get_default_dtype()
+        #     )
+        #     if config.property_weights.get("motive") is not None
+        #     else torch.tensor(0.0 if motive_code == -1 else 1.0, dtype=torch.get_default_dtype()) #### init 1.0 for motive weight // Check later 
+        # )
+
+        
 
         stress_weight = (
             torch.tensor(
@@ -391,8 +398,8 @@ class AtomicData(torch_geometric.data.Data):
             total_spin=total_spin,
             pbc=pbc,
             ### New property: Motive
-            motive=motive,
-            motive_weight=motive_weight,
+            # motive=motive,
+            # motive_weight=motive_weight,
         )
 
 

@@ -85,6 +85,13 @@ def run(args) -> None:
     args, input_log_messages = tools.check_args(args)
 
     # default keyspec to update using heads dictionary
+    
+    # Trying to force motive into it
+    # if not hasattr(args, "motive_key") or args.motive_key is None:
+    #     args.motive_key = "motive"
+    # ###
+
+
     args.key_specification = KeySpecification()
     update_keyspec_from_kwargs(args.key_specification, vars(args))
 

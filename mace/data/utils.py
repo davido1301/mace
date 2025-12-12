@@ -59,6 +59,7 @@ def update_keyspec_from_kwargs(
         "total_charge_key",
         "polarizability_key",
         "total_spin_key",
+        # "motive_key",
     ]
     arrays = ["forces_key", "charges_key"]
     info_keys = {}
@@ -226,7 +227,7 @@ def load_from_xyz(
     energy_key = key_specification.info_keys["energy"]
     forces_key = key_specification.arrays_keys["forces"]
     stress_key = key_specification.info_keys["stress"]
-    motive_key = key_specification.info_keys["motive"]
+    # motive_key = key_specification.info_keys["motive"]
     head_key = key_specification.info_keys["head"]
     original_energy_key = energy_key
     original_forces_key = forces_key
@@ -248,18 +249,18 @@ def load_from_xyz(
     
     
     ### Block for adding the motive ### 
-    if motive_key == "motive":
-        logging.warning(
-            "Motive key provided"
-        )
-        key_specification.info_keys["motive"] = "motive"
-        for atoms in atoms_list:
-            try:
-                atoms.info["motive"] = atoms.info.get("motive")
-                print("atoms.info['motive']:", atoms.info["motive"])
-            except Exception as e:
-                logging.error(f"Failed to extract motive: {e}")
-                atoms.info["motive"] = None
+    # if motive_key == "motive":
+    #     logging.warning(
+    #         "Motive key provided"
+    #     )
+    #     key_specification.info_keys["motive"] = "motive"
+    #     for atoms in atoms_list:
+    #         try:
+    #             atoms.info["motive"] = atoms.info.get("motive")
+    #            # print("atoms.info['motive']:", atoms.info["motive"])
+    #         except Exception as e:
+    #             logging.error(f"Failed to extract motive: {e}")
+    #             atoms.info["motive"] = None
 
     if forces_key == "forces":
         logging.warning(

@@ -15,7 +15,7 @@ class DefaultKeys(Enum):
     TOTAL_CHARGE = "total_charge"
     TOTAL_SPIN = "total_spin"
     ELEC_TEMP = "elec_temp"
-    MOTIVE = "motive"
+    # MOTIVE = "motive"
 
     @staticmethod
     def keydict() -> dict[str, str]:
