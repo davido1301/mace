@@ -488,7 +488,7 @@ class ScaleShiftMACE(MACE):
         # print("Data Shapes:", {k: v.shape for k, v in data.items()})
         # print("Does head store what", data["head"]) 
 
-        exit()
+        
 
         # Atomic energies
         node_e0 = self.atomic_energies_fn(data["node_attrs"])[

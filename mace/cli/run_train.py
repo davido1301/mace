@@ -87,9 +87,9 @@ def run(args) -> None:
     # default keyspec to update using heads dictionary
     
     # Trying to force motive into it
-    # if not hasattr(args, "motive_key") or args.motive_key is None:
-    #     args.motive_key = "motive"
-    # ###
+    if not hasattr(args, "motive_key") or args.motive_key is None:
+        args.motive_key = "motive"
+    ###
 
 
     args.key_specification = KeySpecification()
