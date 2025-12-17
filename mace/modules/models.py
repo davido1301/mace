@@ -484,9 +484,9 @@ class ScaleShiftMACE(MACE):
 
 
         # Prints for testing
-        print("Data Keys!", data.keys())
-        print("Data Shapes:", {k: v.shape for k, v in data.items()})
-        print("Does head store what", data["head"]) 
+        # print("Data Keys!", data.keys())
+        # print("Data Shapes:", {k: v.shape for k, v in data.items()})
+        # print("Does head store what", data["head"]) 
 
         exit()
 
