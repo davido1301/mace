@@ -588,6 +588,9 @@ class ScaleShiftMACE(MACE):
         node_inter_es = self.scale_shift(node_inter_es, node_heads)
         inter_e = scatter_sum(node_inter_es, data["batch"], dim=-1, dim_size=num_graphs)
 
+        # test print group id
+        print("Group ID in training lol", data["group_id"]) 
+        
         total_energy = e0 + inter_e
         node_energy = node_e0.clone().double() + node_inter_es.clone().double()
 
