@@ -230,6 +230,7 @@ def run(args) -> None:
     for name, head_dict in args.heads.items():
         head_keyspec = head_dict["key_specification"]
         logging.info(f"{name}: {head_keyspec}")
+   
 
     head_configs: List[HeadConfig] = []
     for head, head_args in args.heads.items():
@@ -635,7 +636,7 @@ def run(args) -> None:
             generator=torch.Generator().manual_seed(args.seed),
         )
         head_config.train_loader = train_loader_head
-
+        
     # concatenate all the trainsets
     train_set = ConcatDataset([train_sets[head] for head in heads])
     train_sampler, valid_sampler = None, None
@@ -671,6 +672,8 @@ def run(args) -> None:
         generator=torch.Generator().manual_seed(args.seed),
     )
 
+ 
+
     valid_loaders = {heads[i]: None for i in range(len(heads))}
     if not isinstance(valid_sets, dict):
         valid_sets = {"Default": valid_sets}
@@ -689,6 +692,25 @@ def run(args) -> None:
     loss_fn = get_loss_fn(args, dipole_only, args.compute_dipole)
     args.avg_num_neighbors = get_avg_num_neighbors(head_configs, args, train_loader, device)
 
+    # Hierf
+    raw_ids = [int(d.group_id) for d in train_set]
+    for vset in valid_sets.values():
+        raw_ids += [int(d.group_id) for d in vset]
+
+    unique_ids = sorted(set(raw_ids))
+    id_map = {gid: i for i, gid in enumerate(unique_ids)}
+    args.num_groups = len(id_map)
+
+
+    print(args.num_groups)
+
+    for d in train_set:
+        d.group_id  = torch.tensor(id_map[int(d.group_id)], dtype=torch.long)
+    for vset in valid_sets.values():
+        for d in vset:
+            d.group_id = torch.tensor(id_map[int(d.group_id)], dtype=torch.long)
+
+    
     # Model
     model, output_args = configure_model(args, train_loader, atomic_energies, model_foundation, heads, z_table, head_configs)
     model.to(device)

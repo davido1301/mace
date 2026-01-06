@@ -435,6 +435,8 @@ class ScaleShiftMACE(MACE):
         self,
         atomic_inter_scale: float,
         atomic_inter_shift: float,
+        # New for energy correction
+        num_groups: int,
         **kwargs,
     ):
         super().__init__(**kwargs)
@@ -446,6 +448,12 @@ class ScaleShiftMACE(MACE):
             edge_dim=self.radial_embedding.out_dim,
             hidden_dim=2 * self.radial_embedding.out_dim,
         )
+
+        self.group_energy_correction = torch.nn.Embedding(
+            num_embeddings=num_groups,
+            embedding_dim=len(self.heads),
+        )
+        torch.nn.init.zeros_(self.group_energy_correction.weight)
 
     def forward(
         self,
@@ -588,10 +596,22 @@ class ScaleShiftMACE(MACE):
         node_inter_es = self.scale_shift(node_inter_es, node_heads)
         inter_e = scatter_sum(node_inter_es, data["batch"], dim=-1, dim_size=num_graphs)
 
+        
+
+        total_energy = e0 + inter_e
+
         # test print group id
         print("Group ID in training lol", data["group_id"]) 
-        
-        total_energy = e0 + inter_e
+        print("Here should be the number of groups", self.group_energy_correction.num_embeddings)
+        group_id = data["group_id"].to(torch.int64)
+        group_corr = self.group_energy_correction(group_id)
+        total_energy + group_corr 
+        print("The other groud ID", group_id)
+
+        #print(group_corr.detach().cpu().tolist())               # per-batch values
+        #print(self.group_energy_correction.weight.detach().cpu().tolist())  # full table
+
+
         node_energy = node_e0.clone().double() + node_inter_es.clone().double()
 
         forces, virials, stress, hessian, edge_forces = get_outputs(
